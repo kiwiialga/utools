@@ -157,7 +157,7 @@ $('file').onchange = async () => {
   }
   $('file').value = '';
 };
-
+ 
 let armed = false;
 $('reset').onclick = () => {
   if (!armed) { armed = true; $('reset').textContent = 'Press again to clear this match'; return; }
