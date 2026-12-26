@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Match tracker</title>
 <style>
-:root{color-scheme:light dark;--bg:#eef3ee;--fg:#10241a;--card:#fff;--line:#b9c9bd;--pitch:#14593a}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1c15;--fg:#e8f1ea;--card:#182a20;--line:#345041}}
+:root{color-scheme:light;--bg:#eef3ee;--fg:#10241a;--card:#fff;--line:#b9c9bd;--pitch:#14593a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1c15;--fg:#e8f1ea;--card:#182a20;--line:#345041}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
 main{max-width:38rem;margin:auto;padding:1rem}
@@ -23,15 +23,39 @@ li b{grid-column:2;grid-row:1;text-align:center}
 li span{grid-row:1;grid-column:1;text-align:right}
 li.away span{grid-column:3;text-align:left}
 li span button{border:0;background:none;padding:0 .35rem;opacity:.6}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
+.bar a{color:inherit}
+details{margin:1rem 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem}
+.grid input{width:100%;min-width:0}
+.tools{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
 </style>
 </head>
 <body>
 <main>
+  <div class="bar"><a href="../">Back to utools</a><button id="theme" type="button"></button></div>
   <div class="board">
     <input id="home" aria-label="Home team" value="Home">
     <div id="score">0 - 0</div>
     <input id="away" aria-label="Away team" value="Away">
   </div>
+  <details open><summary>Match details</summary><div class="grid">
+    <input data-detail="competition" placeholder="Competition" aria-label="Competition">
+    <input data-detail="date" placeholder="Date" aria-label="Date">
+    <input data-detail="stadium" placeholder="Stadium" aria-label="Stadium">
+    <input data-detail="referee" placeholder="Referee" aria-label="Referee">
+    <input data-detail="homeManager" placeholder="Home manager" aria-label="Home manager">
+    <input data-detail="awayManager" placeholder="Away manager" aria-label="Away manager">
+    <input data-detail="attendance" placeholder="Attendance" aria-label="Attendance">
+  </div></details>
+  <ul id="list"></ul>
+  <div class="tools">
+    <button id="save" type="button">Save to text file</button>
+    <button id="load" type="button">Load from text file</button>
+    <button id="reset" type="button">Start a new match</button>
+    <input id="file" type="file" accept=".txt" hidden>
+  </div>
+  <p id="msg" role="status"></p>
   <form id="add">
     <select id="side" aria-label="Team"><option value="home">Home team</option><option value="away">Away team</option></select>
     <select id="type" aria-label="Event">
@@ -45,8 +69,6 @@ li span button{border:0;background:none;padding:0 .35rem;opacity:.6}
     <input id="minute" type="number" min="1" max="130" placeholder="Minute" aria-label="Minute" required>
     <button>Add to match</button>
   </form>
-  <ul id="list"></ul>
-  <button id="reset">Start a new match</button>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -78,6 +100,8 @@ function draw() {
     $('list').append(li);
   });
   $('score').textContent = h + ' - ' + a;
+  m.details = m.details || {};
+  document.querySelectorAll('[data-detail]').forEach(el => el.value = m.details[el.dataset.detail] || '');
   $('home').value = m.home;
   $('away').value = m.away;
   try { localStorage.setItem('match', JSON.stringify(m)); } catch (e) {}
@@ -90,6 +114,49 @@ $('add').onsubmit = e => {
   draw();
 };
 $('home').onchange = $('away').onchange = e => { m[e.target.id] = e.target.value; draw(); };
+
+document.querySelectorAll('[data-detail]').forEach(el => el.oninput = () => {
+  m.details[el.dataset.detail] = el.value;
+  try { localStorage.setItem('match', JSON.stringify(m)); } catch (e) {}
+});
+
+let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+try { theme = localStorage.getItem('theme') || theme; } catch (e) {}
+function setTheme() {
+  document.documentElement.dataset.theme = theme;
+  $('theme').textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+}
+$('theme').onclick = () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('theme', theme); } catch (e) {}
+  setTheme();
+};
+setTheme();
+
+$('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 2)], {type:'text/plain'}));
+  link.download = (m.home + ' v ' + m.away).replace(/[\\/:*?"<>|]/g, '') + '.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+$('load').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const ok = typeof data.home === 'string' && typeof data.away === 'string' &&
+      Array.isArray(data.events) && data.events.every(ev => ev && icons[ev.type]);
+    if (!ok) throw new Error();
+    m = data;
+    draw();
+    $('msg').textContent = 'Match loaded.';
+  } catch (e) {
+    $('msg').textContent = 'That file isn\'t a saved match. Pick a .txt file made with Save to text file.';
+  }
+  $('file').value = '';
+};
 
 let armed = false;
 $('reset').onclick = () => {
